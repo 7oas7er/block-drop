@@ -104,7 +104,7 @@ Metric tiles use **panel `timeFrom`**, not the dashboard picker alone — so hou
 - **Panels** use platform DS `cloudwatch-platform` (on-demand `GetMetricData`). Do **not** recreate that DS in the app root.
 - OriginLatency + year windows: CloudFront in `us-east-1` with `Region=Global`. Lambda / other regional metrics: `eu-north-1`.
 - No dedicated “CloudWatch section” on the dashboard — live queries feed origin latency + year tiles only (alongside CF Adaptive for ≤29d).
-- **`enable_cloudwatch_scrape`** stays in code (default unchanged). After panels are applied, set `enable_cloudwatch_scrape = false` in gitignored tfvars and apply to pause idle scrape cost ([ADR 0008](adr/0008-shared-live-cloudwatch-datasource.md)).
+- **`enable_cloudwatch_scrape`** gates scrape jobs only (default unchanged); keep the Cloud Provider AWS account link managed for platform billing reuse. After panels are applied, set `enable_cloudwatch_scrape = false` in gitignored tfvars and apply to pause idle scrape cost ([ADR 0008](adr/0008-shared-live-cloudwatch-datasource.md)).
 
 ## GitHub CI panels
 

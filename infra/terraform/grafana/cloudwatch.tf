@@ -1,7 +1,7 @@
 # Requires org RCP to allow Grafana Labs account 008923505280 to
 # sts:AssumeRole on shared-block-drop-grafana-cloudwatch-role (see README).
+# Always managed: platform shared-obs reuses this account for platform-aws-billing.
 resource "grafana_cloud_provider_aws_account" "block_drop" {
-  count    = var.enable_cloudwatch_scrape ? 1 : 0
   provider = grafana.cloud_provider
 
   depends_on = [
@@ -15,6 +15,11 @@ resource "grafana_cloud_provider_aws_account" "block_drop" {
   regions  = local.scrape_regions
 }
 
+moved {
+  from = grafana_cloud_provider_aws_account.block_drop[0]
+  to   = grafana_cloud_provider_aws_account.block_drop
+}
+
 # Lambda runs in eu-north-1 — do not scrape us-east-1 for this namespace.
 resource "grafana_cloud_provider_aws_cloudwatch_scrape_job" "block_drop" {
   count    = var.enable_cloudwatch_scrape ? 1 : 0
@@ -22,7 +27,7 @@ resource "grafana_cloud_provider_aws_cloudwatch_scrape_job" "block_drop" {
 
   stack_id                = data.grafana_cloud_stack.block_drop.id
   name                    = "block-drop-cloudwatch"
-  aws_account_resource_id = grafana_cloud_provider_aws_account.block_drop[0].resource_id
+  aws_account_resource_id = grafana_cloud_provider_aws_account.block_drop.resource_id
   enabled                 = true
   export_tags             = true
   regions_subset_override = ["eu-north-1"]
@@ -66,7 +71,7 @@ resource "grafana_cloud_provider_aws_cloudwatch_scrape_job" "block_drop_cloudfro
 
   stack_id                = data.grafana_cloud_stack.block_drop.id
   name                    = "block-drop-cloudwatch-cloudfront"
-  aws_account_resource_id = grafana_cloud_provider_aws_account.block_drop[0].resource_id
+  aws_account_resource_id = grafana_cloud_provider_aws_account.block_drop.resource_id
   enabled                 = true
   export_tags             = true
   regions_subset_override = ["us-east-1"]
