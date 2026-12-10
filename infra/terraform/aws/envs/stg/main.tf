@@ -8,4 +8,6 @@ module "site" {
   github_actions_subject        = var.github_actions_subject
   origin_verify_secret          = var.origin_verify_secret
   origin_verify_secret_previous = var.origin_verify_secret_previous
+  # Drop stg metric alarms to free CloudWatch Always Free quota (prod keeps them).
+  enable_metric_alarms = false
 }

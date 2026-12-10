@@ -1,5 +1,6 @@
 # Manage the Lambda log group explicitly so retention is not "never expire".
 # CloudFront distribution metrics live in us-east-1; Lambda metrics stay in the env region.
+# Metric alarms are optional (enable_metric_alarms) so stg can drop them for CW Free Tier quota.
 
 resource "aws_cloudwatch_log_group" "high_scores" {
   name              = "/aws/lambda/${local.high_scores_function_name}"
@@ -11,6 +12,8 @@ resource "aws_cloudwatch_log_group" "high_scores" {
 }
 
 resource "aws_cloudwatch_metric_alarm" "high_scores_errors" {
+  count = var.enable_metric_alarms ? 1 : 0
+
   alarm_name          = local.high_scores_errors_alarm_name
   alarm_description   = "High-scores Lambda reported Errors > 0."
   comparison_operator = "GreaterThanOrEqualToThreshold"
@@ -34,6 +37,8 @@ resource "aws_cloudwatch_metric_alarm" "high_scores_errors" {
 }
 
 resource "aws_cloudwatch_metric_alarm" "high_scores_throttles" {
+  count = var.enable_metric_alarms ? 1 : 0
+
   alarm_name          = local.high_scores_throttles_alarm_name
   alarm_description   = "High-scores Lambda reported Throttles > 0."
   comparison_operator = "GreaterThanOrEqualToThreshold"
@@ -57,6 +62,8 @@ resource "aws_cloudwatch_metric_alarm" "high_scores_throttles" {
 }
 
 resource "aws_cloudwatch_metric_alarm" "cloudfront_5xx" {
+  count = var.enable_metric_alarms ? 1 : 0
+
   # CloudFront standard metrics are published only in us-east-1.
   region = "us-east-1"
 
@@ -82,4 +89,20 @@ resource "aws_cloudwatch_metric_alarm" "cloudfront_5xx" {
   tags = {
     Name = local.cloudfront_5xx_alarm_name
   }
+}
+
+# Preserve state addresses when enabling count so prod does not replace alarms.
+moved {
+  from = aws_cloudwatch_metric_alarm.high_scores_errors
+  to   = aws_cloudwatch_metric_alarm.high_scores_errors[0]
+}
+
+moved {
+  from = aws_cloudwatch_metric_alarm.high_scores_throttles
+  to   = aws_cloudwatch_metric_alarm.high_scores_throttles[0]
+}
+
+moved {
+  from = aws_cloudwatch_metric_alarm.cloudfront_5xx
+  to   = aws_cloudwatch_metric_alarm.cloudfront_5xx[0]
 }
