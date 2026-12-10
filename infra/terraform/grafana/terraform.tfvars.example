@@ -23,9 +23,10 @@ sm_access_token = "glsm_..."
 # Grafana → Cloud Provider → AWS → Add account:
 # grafana_aws_external_id = "..."
 
-# Cloud Provider AWS account + CloudWatch scrape (default on). Dashboard panels
-# query shared live DS cloudwatch-platform (platform shared-obs); after apply,
-# set false here to pause per-app scrape idle GetMetricData cost.
+# Per-app CloudWatch scrape jobs (default on). Account link stays managed
+# (platform-aws-billing reuses it). Dashboard panels query shared live DS
+# cloudwatch-platform; after apply, set false here to pause scrape idle
+# GetMetricData cost.
 # enable_cloudwatch_scrape = false
 
 # Optional CloudFront DistributionId overrides for live CloudWatch panels.

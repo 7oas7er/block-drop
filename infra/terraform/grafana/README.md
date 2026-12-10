@@ -4,14 +4,14 @@ Observability for Block Drop lives in **Grafana Cloud Free** (synthetics, live C
 
 **CloudWatch panels** query the shared live data source **`cloudwatch-platform`** (name `AWS CloudWatch`, owned by [`7oas7er/platform`](https://github.com/7oas7er/platform) `shared-obs` — [ADR 0008](../../../docs/adr/0008-shared-live-cloudwatch-datasource.md)). Do not recreate that DS here.
 
-Per-app Cloud Provider scrape remains in code (`enable_cloudwatch_scrape`, default `true`) so existing state stays stable. After publishing the migrated dashboards, set `enable_cloudwatch_scrape = false` in **gitignored** `terraform.tfvars` and apply to pause idle scrape `GetMetricData` cost. Org RCP must still exempt Grafana Labs account `008923505280` from the outside-org `sts:*` deny for AssumeRole (scrape role and platform live DS).
+Per-app Cloud Provider scrape remains in code (`enable_cloudwatch_scrape`, default `true`). After publishing the migrated dashboards, set `enable_cloudwatch_scrape = false` in **gitignored** `terraform.tfvars` and apply to pause idle scrape `GetMetricData` cost. The Cloud Provider **AWS account link** stays managed either way (platform `platform-aws-billing` reuses it). Org RCP must still exempt Grafana Labs account `008923505280` from the outside-org `sts:*` deny for AssumeRole (scrape role and platform live DS).
 
 ## What this root manages
 
 | Resource | Purpose |
 |----------|---------|
-| `shared-block-drop-grafana-cloudwatch-role` | IAM role Grafana Cloud Provider scrape assumes (optional once scrape paused) |
-| `grafana_cloud_provider_aws_account` | Links the AWS account to the Grafana stack (when scrape enabled) |
+| `shared-block-drop-grafana-cloudwatch-role` | IAM role Grafana Cloud Provider / live DS AssumeRole target |
+| `grafana_cloud_provider_aws_account` | Links the AWS account to the Grafana stack (always managed; reused by platform billing) |
 | `grafana_cloud_provider_aws_cloudwatch_scrape_job` | Two jobs: Lambda (`eu-north-1`) + CloudFront (`us-east-1`), 900s (pause via tfvars) |
 | Synthetic HTTP checks | Prod/stg site + `/api/scores` (prod: ≤2 EU probes @ 15m; stg: 1 probe @ 30m) |
 | GitHub data source | Actions workflow runs / usage for deploy + terraform-plan (optional until token set) |
@@ -98,7 +98,7 @@ AWS profile: `7oas7er`. Tokens may also be supplied via `GRAFANA_*` env vars whe
 
 ## Notes
 
-- After dashboards use `cloudwatch-platform`, set `enable_cloudwatch_scrape = false` in `terraform.tfvars` to remove the Cloud Provider AWS account + scrape job without deleting the IAM role.
+- After dashboards use `cloudwatch-platform`, set `enable_cloudwatch_scrape = false` in `terraform.tfvars` to remove per-app scrape jobs without deleting the Cloud Provider AWS account link or IAM role.
 - Set `enable_cloudflare_edge = false` to skip Cloudflare zoneTag dashboard wiring; `enable_github_ci = false` skips DS `github-block-drop`.
 - Optional scrape (while still enabled): Lambda job `eu-north-1` only; CloudFront job `us-east-1` only; interval **900s**.
 - Live CloudWatch panels do not need `Name` tags (they use `DistributionId`); tagging remains useful for AWS console / scrape discovery if scrape stays on.
