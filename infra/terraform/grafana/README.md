@@ -1,18 +1,19 @@
 # Block Drop — Grafana Cloud observability
 
-Observability for Block Drop lives in **Grafana Cloud Free** (synthetics, CloudWatch scrape, Cloudflare edge analytics via GraphQL, GitHub Actions). Cloudflare stays DNS/edge only — metrics are **pulled into** Grafana; do not add a second monitoring SaaS in Cloudflare.
+Observability for Block Drop lives in **Grafana Cloud Free** (synthetics, live CloudWatch panels, Cloudflare edge analytics via GraphQL, GitHub Actions). Cloudflare stays DNS/edge only — metrics are **pulled into** Grafana; do not add a second monitoring SaaS in Cloudflare.
 
-CloudWatch scrape is enabled by default (`enable_cloudwatch_scrape = true`). Org RCP `ManagedAccountResourceControlPolicy` must exempt Grafana Labs account `008923505280` from the outside-org `sts:*` deny, or AssumeRole fails with `aws_authentication_error`.
+**CloudWatch panels** query the shared live data source **`cloudwatch-platform`** (name `AWS CloudWatch`, owned by [`7oas7er/platform`](https://github.com/7oas7er/platform) `shared-obs` — [ADR 0008](../../../docs/adr/0008-shared-live-cloudwatch-datasource.md)). Do not recreate that DS here.
+
+Per-app Cloud Provider scrape remains in code (`enable_cloudwatch_scrape`, default `true`) so existing state stays stable. After publishing the migrated dashboards, set `enable_cloudwatch_scrape = false` in **gitignored** `terraform.tfvars` and apply to pause idle scrape `GetMetricData` cost. Org RCP must still exempt Grafana Labs account `008923505280` from the outside-org `sts:*` deny for AssumeRole (scrape role and platform live DS).
 
 ## What this root manages
 
 | Resource | Purpose |
 |----------|---------|
-| `shared-block-drop-grafana-cloudwatch-role` | IAM role Grafana Labs assumes to read CloudWatch |
-| `grafana_cloud_provider_aws_account` | Links the AWS account to the Grafana stack |
-| `grafana_cloud_provider_aws_cloudwatch_scrape_job` | Two jobs: Lambda (`eu-north-1`) + CloudFront (`us-east-1`), 900s |
+| `shared-block-drop-grafana-cloudwatch-role` | IAM role Grafana Cloud Provider scrape assumes (optional once scrape paused) |
+| `grafana_cloud_provider_aws_account` | Links the AWS account to the Grafana stack (when scrape enabled) |
+| `grafana_cloud_provider_aws_cloudwatch_scrape_job` | Two jobs: Lambda (`eu-north-1`) + CloudFront (`us-east-1`), 900s (pause via tfvars) |
 | Synthetic HTTP checks | Prod/stg site + `/api/scores` (prod: ≤2 EU probes @ 15m; stg: 1 probe @ 30m) |
-| Infinity data source | Cloudflare GraphQL edge traffic + firewall / rate-limit events (optional until token set) |
 | GitHub data source | Actions workflow runs / usage for deploy + terraform-plan (optional until token set) |
 | Folder + dashboards `Block Drop — Production` / `Block Drop — Staging` | Fixed-window traffic/errors/latency + synthetics + Cloudflare edge + GitHub CI |
 
@@ -68,11 +69,12 @@ Platform template (structure / windows / Free limits / new-app checklist):
 
 Top rows use **fixed relative ranges** (hour / day / week / month / year):
 
-- **Traffic (req/s) / Errors (% of requests)** — locked viz in [`docs/grafana-dashboard-template.md`](../../../docs/grafana-dashboard-template.md) (#143 / #158): req/s not raw counts; prior-period timeshift parked; Errors = one CF Adaptive `ratio { status4xx status5xx }` query, unit `percentunit`, no `joinByField`+`calculateField`. CF Adaptive for ≤29d (`${__timeFrom}`/`${__timeTo}`); year → CloudWatch scrape → Prometheus (Free metrics retention **14 days**). Probe: `scripts/probe-cloudflare-graphql.sh`
-- **Latency** — CloudFront `OriginLatency` + Cloudflare `avg.originResponseDurationMs` (Free does **not** expose edge TTFB)
+- **Traffic (req/s) / Errors (% of requests)** — locked viz in [`docs/grafana-dashboard-template.md`](../../../docs/grafana-dashboard-template.md) (#143 / #158): req/s not raw counts; prior-period timeshift parked; Errors = one CF Adaptive `ratio { status4xx status5xx }` query, unit `percentunit`, no `joinByField`+`calculateField`. CF Adaptive for ≤29d (`${__timeFrom}`/`${__timeTo}`); year → live CloudWatch DS `cloudwatch-platform` (`Requests` / `PERIOD` for req/s; `4xxErrorRate` / `5xxErrorRate`). Probe: `scripts/probe-cloudflare-graphql.sh`
+- **Latency** — CloudFront `OriginLatency` (live CloudWatch) + Cloudflare `avg.originResponseDurationMs` (Free does **not** expose edge TTFB)
 - Month window is `now-29d` with hourly buckets (`datetimeDay_ASC` is not a valid Adaptive orderBy; `now-30d` can exceed Free `maxDuration`)
+- CloudFront live queries: region `us-east-1`, dimensions `DistributionId=${cf_distribution_id}` + `Region=Global`. Terraform injects DistributionId from AWS env remote state (or `cloudfront_distribution_ids`).
 
-Below that: synthetics (env-scoped site + `/api/scores`); Cloudflare volume / cache & bots / paths & firewall; GitHub CI. CloudWatch scrape remains for year-window / OriginLatency series only (no dedicated CloudWatch dashboard section).
+Below that: synthetics (env-scoped site + `/api/scores`); Cloudflare volume / cache & bots / paths & firewall; GitHub CI. No dedicated CloudWatch dashboard section.
 
 Infinity GraphQL panels must put the query in `url_options.body_graphql_query` (or `url_options.data`). A top-level `data` field is ignored by the backend parser, so Cloudflare gets an empty query, returns `null`, and Infinity surfaces a misleading “JSONata / paths” frame error.
 
@@ -81,8 +83,6 @@ Regenerate JSON after layout edits:
 ```bash
 python3 infra/terraform/grafana/scripts/generate-env-dashboards.py
 ```
-
-CloudWatch scrape includes `OriginLatency` (Average). After changing `cloudwatch.tf`, `terraform apply` this root so Grafana re-exports the metric before latency panels fill in.
 
 ## Apply
 
@@ -98,8 +98,8 @@ AWS profile: `7oas7er`. Tokens may also be supplied via `GRAFANA_*` env vars whe
 
 ## Notes
 
-- Set `enable_cloudwatch_scrape = false` in `terraform.tfvars` to remove the Cloud Provider AWS account + scrape job without deleting the IAM role.
+- After dashboards use `cloudwatch-platform`, set `enable_cloudwatch_scrape = false` in `terraform.tfvars` to remove the Cloud Provider AWS account + scrape job without deleting the IAM role.
 - Set `enable_cloudflare_edge = false` to skip Cloudflare zoneTag dashboard wiring; `enable_github_ci = false` skips DS `github-block-drop`.
-- CloudWatch scrape: Lambda job `eu-north-1` only; CloudFront job `us-east-1` only (account still lists both regions). Interval **900s**. Phase 2 metric keep-list: Lambda Invocations/Errors/Throttles/Duration Average; CF Requests/5xxErrorRate/OriginLatency.
-- Tagged AWS resources (`Name` tags on Block Drop) improve metric discovery.
-- Metrics-only for now — no CloudWatch Logs shipping into Grafana.
+- Optional scrape (while still enabled): Lambda job `eu-north-1` only; CloudFront job `us-east-1` only; interval **900s**.
+- Live CloudWatch panels do not need `Name` tags (they use `DistributionId`); tagging remains useful for AWS console / scrape discovery if scrape stays on.
+- Metrics-only for now — no CloudWatch Logs shipping into Grafana (platform live DS is metrics-only too).

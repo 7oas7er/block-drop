@@ -11,7 +11,8 @@ Outputs:
 Cloudflare Free Adaptive Analytics limits (verified against the zone):
   - max query span ~30d (4w2d); no datetimeDay_ASC enum
   - edgeTimeToFirstByteMs not entitled; use avg.originResponseDurationMs
-  - year windows use CloudWatch scrape → Grafana Cloud Prometheus (Free retains 14d)
+  - year windows + OriginLatency use shared live CloudWatch DS
+    (uid cloudwatch-platform from 7oas7er/platform shared-obs; AWS retains ~15 months)
 
 Infinity fixed-window panels MUST use ${__timeFrom}/${__timeTo} (backend macros that
 honor panel timeFrom). Grafana ${__from}/${__to} are dashboard-picker only — using them
@@ -21,13 +22,13 @@ Traffic y-axis is request rate (req/s), not absolute bucket counts, so Last hour
 day / week / month share a comparable scale:
   CF Adaptive:  req/s = count / bucket_seconds
                 datetimeMinute → /60 ; datetimeHour → /3600
-  CloudWatch year: sum(rate(aws_cloudfront_requests_sum{…}[1h]))  # Prom rate = /s
+  CloudWatch year: Requests Sum / PERIOD(m1) via metric math → req/s
 
 Errors y-axis is % of total requests (0–100%), not absolute 4xx/5xx counts:
   CF Adaptive:  one query per panel; Cloudflare computes per time bucket
                 ratio.status4xx = count(4xx) / count   (0–1; same for 5xx)
                 plotted as-is with unit percentunit — no panel transforms.
-  CloudWatch year: avg(aws_cloudfront_{4,5}xx_error_rate_average{…})  # already 0–100
+  CloudWatch year: 4xxErrorRate / 5xxErrorRate Average (already 0–100)
 
 Do NOT split total / 4xx / 5xx into separate queries joined with joinByField +
 calculateField. The join adds a `name=<refId>` label to every joined field, so
@@ -43,7 +44,12 @@ from pathlib import Path
 
 OUT_DIR = Path(__file__).resolve().parents[1] / "dashboards"
 
-# source: "cf" = Infinity GraphQL; "cw" = CloudWatch via Prometheus (Grafana Free retention)
+# Shared live CloudWatch DS (platform shared-obs). Do not recreate in the app root.
+CW_DS = {"type": "cloudwatch", "uid": "cloudwatch-platform"}
+CW_ACCOUNT_ID = "877710816497"
+CW_CF_REGION = "us-east-1"  # CloudFront metrics are published only here
+
+# source: "cf" = Infinity GraphQL; "cw" = live CloudWatch DS (uid cloudwatch-platform)
 # bucket_seconds: CF Adaptive group width — used to convert count → req/s.
 WINDOWS = [
     {
@@ -80,9 +86,8 @@ WINDOWS = [
         "bucket_seconds": 3600,
     },
     {
-        # Grafana Cloud Free metrics retention is 14d — year panels stay empty on Free
-        # until a native CloudWatch DS (or Pro retention) is wired. Keep the window for
-        # layout parity; descriptions document the limit.
+        # Live CloudWatch DS → AWS retention (~15 months). Dashboard var
+        # ${cf_distribution_id} is injected by grafana Terraform from AWS env state.
         "title": "Last year",
         "time_from": "now-365d",
         "source": "cw",
@@ -167,6 +172,137 @@ def ts_options() -> dict:
         "legend": {"displayMode": "list", "placement": "bottom", "showLegend": True},
         "tooltip": {"mode": "multi", "sort": "none"},
     }
+
+
+def cf_cw_dimensions() -> dict[str, str]:
+    """CloudFront standard metrics require DistributionId + Region=Global."""
+    return {
+        "DistributionId": "${cf_distribution_id}",
+        "Region": "Global",
+    }
+
+
+def cw_metric(
+    ref_id: str,
+    *,
+    namespace: str,
+    metric_name: str,
+    statistic: str,
+    dimensions: dict[str, str],
+    region: str,
+    label: str | None = None,
+    hide: bool = False,
+    query_id: str | None = None,
+) -> dict:
+    """Builder-mode CloudWatch Metrics query against shared uid cloudwatch-platform."""
+    target: dict = {
+        "refId": ref_id,
+        "datasource": CW_DS,
+        "queryMode": "Metrics",
+        "metricQueryType": 0,
+        "metricEditorMode": 0,
+        "namespace": namespace,
+        "metricName": metric_name,
+        "statistic": statistic,
+        "dimensions": dimensions,
+        "matchExact": True,
+        "period": "",
+        "region": region,
+        "accountId": CW_ACCOUNT_ID,
+        "expression": "",
+    }
+    if label is not None:
+        target["label"] = label
+    if hide:
+        target["hide"] = True
+    if query_id is not None:
+        target["id"] = query_id
+    return target
+
+
+def cw_math(
+    ref_id: str,
+    *,
+    expression: str,
+    label: str,
+    query_id: str,
+    region: str,
+) -> dict:
+    """Metric-math expression (e.g. m1/PERIOD(m1) for req/s)."""
+    return {
+        "refId": ref_id,
+        "datasource": CW_DS,
+        "queryMode": "Metrics",
+        "metricQueryType": 0,
+        "metricEditorMode": 1,
+        "expression": expression,
+        "label": label,
+        "id": query_id,
+        "period": "",
+        "region": region,
+        "matchExact": True,
+    }
+
+
+def cw_cloudfront_requests_rate_targets() -> list[dict]:
+    """CloudFront Requests → req/s via PERIOD math (locked Traffic viz)."""
+    return [
+        cw_metric(
+            "A",
+            namespace="AWS/CloudFront",
+            metric_name="Requests",
+            statistic="Sum",
+            dimensions=cf_cw_dimensions(),
+            region=CW_CF_REGION,
+            hide=True,
+            query_id="m1",
+        ),
+        cw_math(
+            "B",
+            expression="m1/PERIOD(m1)",
+            label="req/s",
+            query_id="e1",
+            region=CW_CF_REGION,
+        ),
+    ]
+
+
+def cw_cloudfront_error_rate_targets() -> list[dict]:
+    return [
+        cw_metric(
+            "A",
+            namespace="AWS/CloudFront",
+            metric_name="4xxErrorRate",
+            statistic="Average",
+            dimensions=cf_cw_dimensions(),
+            region=CW_CF_REGION,
+            label="4xx %",
+            query_id="m1",
+        ),
+        cw_metric(
+            "B",
+            namespace="AWS/CloudFront",
+            metric_name="5xxErrorRate",
+            statistic="Average",
+            dimensions=cf_cw_dimensions(),
+            region=CW_CF_REGION,
+            label="5xx %",
+            query_id="m2",
+        ),
+    ]
+
+
+def cw_cloudfront_origin_latency_target() -> dict:
+    return cw_metric(
+        "A",
+        namespace="AWS/CloudFront",
+        metric_name="OriginLatency",
+        statistic="Average",
+        dimensions=cf_cw_dimensions(),
+        region=CW_CF_REGION,
+        label="CF OriginLatency",
+        query_id="m1",
+    )
 
 
 def row(panel_id: int, title: str, y: int) -> dict:
@@ -342,7 +478,7 @@ def error_pct_field(*, ratio: bool) -> dict:
     """Y-axis 0–100% for error-rate bars.
 
     ratio=True: CF ``ratio.status4xx`` / ``status5xx`` (0–1) → unit percentunit.
-    ratio=False: CloudWatch ``*_error_rate_average`` (already 0–100) → unit percent.
+    ratio=False: CloudWatch ``4xxErrorRate`` / ``5xxErrorRate`` (already 0–100) → unit percent.
     """
     field = ts_field("percentunit" if ratio else "percent", bars=True)
     field["defaults"]["min"] = 0
@@ -360,26 +496,17 @@ def traffic_panel(panel_id: int, cfg: dict, win: dict, grid_pos: dict) -> dict:
             "type": "timeseries",
             "title": title,
             "description": (
-                f"CloudFront request rate ({cf_name}) via CloudWatch scrape → Prometheus "
-                "(PromQL rate → req/s). Grafana Cloud Free retains metrics for 14 days "
-                "only — a full year needs a native CloudWatch data source or Pro "
-                "retention (not scrape-to-Prom)."
+                f"CloudFront request rate ({cf_name}) via shared CloudWatch DS "
+                "cloudwatch-platform (Requests Sum / PERIOD → req/s). Dimensions: "
+                "DistributionId=${cf_distribution_id}, Region=Global; region us-east-1. "
+                "AWS retains ~15 months of metrics."
             ),
             "gridPos": grid_pos,
             "timeFrom": time_from,
-            "datasource": {"type": "prometheus", "uid": "${datasource}"},
+            "datasource": CW_DS,
             "fieldConfig": ts_field("reqps", bars=True),
             "options": ts_options(),
-            "targets": [
-                {
-                    "refId": "A",
-                    "expr": (
-                        f'sum(rate(aws_cloudfront_requests_sum{{project="block-drop", '
-                        f'Name="{cf_name}"}}[1h]))'
-                    ),
-                    "legendFormat": "req/s",
-                }
-            ],
+            "targets": cw_cloudfront_requests_rate_targets(),
         }
     dim, order_by = win["dim"], win["order_by"]
     bucket_seconds = win["bucket_seconds"]
@@ -416,7 +543,7 @@ def traffic_panel(panel_id: int, cfg: dict, win: dict, grid_pos: dict) -> dict:
 def error_series_colors() -> list[dict]:
     """4xx = yellow, 5xx = red (by legend / field name).
 
-    CF Adaptive column text and CloudWatch year legends both use ``4xx %`` / ``5xx %``.
+    CF Adaptive column text and CloudWatch year labels both use ``4xx %`` / ``5xx %``.
     """
     yellow = {"mode": "fixed", "fixedColor": "yellow"}
     red = {"mode": "fixed", "fixedColor": "red"}
@@ -441,33 +568,17 @@ def errors_panel(panel_id: int, cfg: dict, win: dict, grid_pos: dict) -> dict:
             "type": "timeseries",
             "title": title,
             "description": (
-                f"CloudFront 4xx/5xx as % of requests ({cf_name}) via CloudWatch scrape → "
-                "Prometheus (already rates 0–100%). Grafana Cloud Free metrics retention "
-                "is 14 days — year history needs native CloudWatch DS or Pro."
+                f"CloudFront 4xx/5xx as % of requests ({cf_name}) via shared CloudWatch DS "
+                "cloudwatch-platform (4xxErrorRate / 5xxErrorRate Average, already 0–100%). "
+                "Dimensions: DistributionId=${cf_distribution_id}, Region=Global; "
+                "region us-east-1."
             ),
             "gridPos": grid_pos,
             "timeFrom": time_from,
-            "datasource": {"type": "prometheus", "uid": "${datasource}"},
+            "datasource": CW_DS,
             "fieldConfig": error_pct_field(ratio=False),
             "options": ts_options(),
-            "targets": [
-                {
-                    "refId": "A",
-                    "expr": (
-                        f'avg(aws_cloudfront_4xx_error_rate_average{{project="block-drop", '
-                        f'Name="{cf_name}"}})'
-                    ),
-                    "legendFormat": "4xx %",
-                },
-                {
-                    "refId": "B",
-                    "expr": (
-                        f'avg(aws_cloudfront_5xx_error_rate_average{{project="block-drop", '
-                        f'Name="{cf_name}"}})'
-                    ),
-                    "legendFormat": "5xx %",
-                },
-            ],
+            "targets": cw_cloudfront_error_rate_targets(),
         }
 
     dim, order_by = win["dim"], win["order_by"]
@@ -506,15 +617,7 @@ def latency_panel(panel_id: int, cfg: dict, win: dict, grid_pos: dict) -> dict:
     """CloudFront OriginLatency + Cloudflare originResponseDurationMs (Free has no edge TTFB)."""
     host, cf_name = cfg["host"], cfg["cf_name"]
     title, time_from = win["title"], win["time_from"]
-    origin_target = {
-        "refId": "A",
-        "datasource": {"type": "prometheus", "uid": "${datasource}"},
-        "expr": (
-            f'avg(aws_cloudfront_origin_latency_average{{project="block-drop", '
-            f'Name="{cf_name}"}})'
-        ),
-        "legendFormat": "CF OriginLatency",
-    }
+    origin_target = cw_cloudfront_origin_latency_target()
 
     if win["source"] == "cw":
         return {
@@ -522,13 +625,13 @@ def latency_panel(panel_id: int, cfg: dict, win: dict, grid_pos: dict) -> dict:
             "type": "timeseries",
             "title": title,
             "description": (
-                f"CloudFront OriginLatency ({cf_name}) via CloudWatch scrape → Prometheus. "
-                "Grafana Cloud Free retains metrics 14 days; year history needs native "
-                "CloudWatch DS or Pro. CF Free has no edge TTFB."
+                f"CloudFront OriginLatency ({cf_name}) via shared CloudWatch DS "
+                "cloudwatch-platform. Dimensions: DistributionId=${cf_distribution_id}, "
+                "Region=Global; region us-east-1. CF Free has no edge TTFB."
             ),
             "gridPos": grid_pos,
             "timeFrom": time_from,
-            "datasource": {"type": "prometheus", "uid": "${datasource}"},
+            "datasource": CW_DS,
             "fieldConfig": ts_field("ms", bars=True),
             "options": ts_options(),
             "targets": [origin_target],
@@ -540,7 +643,7 @@ def latency_panel(panel_id: int, cfg: dict, win: dict, grid_pos: dict) -> dict:
         "type": "timeseries",
         "title": title,
         "description": (
-            f"CloudFront OriginLatency ({cf_name}) and Cloudflare "
+            f"CloudFront OriginLatency ({cf_name}) via cloudwatch-platform and Cloudflare "
             f"avg.originResponseDurationMs ({host}). Free plan does not expose edge TTFB."
         ),
         "gridPos": grid_pos,
@@ -1180,6 +1283,20 @@ def build_dashboard(env_key: str) -> dict:
                     "hide": 0,
                     "skipUrlSync": False,
                     "description": "Cloudflare zone id (terraform cloudflare output zone_id).",
+                },
+                {
+                    "name": "cf_distribution_id",
+                    "type": "textbox",
+                    "label": "CF DistributionId",
+                    "query": "",
+                    "current": {"text": "", "value": ""},
+                    "hide": 0,
+                    "skipUrlSync": False,
+                    "description": (
+                        "CloudFront distribution id for live CloudWatch panels "
+                        "(terraform injects from AWS env remote state / "
+                        "cloudfront_distribution_ids)."
+                    ),
                 },
                 {
                     "name": "gh_owner",

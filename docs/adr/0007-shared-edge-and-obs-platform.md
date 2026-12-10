@@ -12,7 +12,7 @@ Sibling apps on zone `7oas7er.com` and one Grafana Cloud Free stack cannot each 
 
 1. **Apps stay isolated repositories** (product + AWS site + DNS + app Grafana).
 2. Shared zone policy and shared Grafana stack objects live in [`7oas7er/platform`](https://github.com/7oas7er/platform) (`shared-edge`, `shared-obs`).
-3. This app’s Cloudflare root is **DNS only**; Grafana root does not create Infinity or install the GitHub plugin.
+3. This app’s Cloudflare root is **DNS only**; Grafana root does not create Infinity, install the GitHub plugin, or recreate shared CloudWatch DS `cloudwatch-platform`.
 4. Dependency graph is **app → platform**, never Netrunner → Block Drop (or any app → app).
 
 ## Consequences

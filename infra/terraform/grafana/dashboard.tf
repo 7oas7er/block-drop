@@ -15,7 +15,17 @@ locals {
     env => merge(jsondecode(file(path)), { id = null })
   }
 
-  # Inject CF zoneTag + GitHub owner/repo into dashboard textbox variables.
+  # Prefer explicit tfvars override; else AWS env remote-state distribution_id.
+  cloudfront_distribution_ids = {
+    for env in ["prod", "stg"] :
+    env => (
+      contains(keys(var.cloudfront_distribution_ids), env)
+      ? var.cloudfront_distribution_ids[env]
+      : try(data.terraform_remote_state.aws_env[env].outputs.distribution_id, null)
+    )
+  }
+
+  # Inject CF zoneTag, CloudFront DistributionId, GitHub owner/repo into textboxes.
   block_drop_dashboards_with_zone = {
     for env, dash in local.block_drop_dashboards :
     env => merge(
@@ -27,6 +37,12 @@ locals {
               v.name == "cf_zone" && var.cloudflare_zone_tag != null ? merge(v, {
                 query   = var.cloudflare_zone_tag
                 current = { text = var.cloudflare_zone_tag, value = var.cloudflare_zone_tag }
+                }) : v.name == "cf_distribution_id" && local.cloudfront_distribution_ids[env] != null ? merge(v, {
+                query = local.cloudfront_distribution_ids[env]
+                current = {
+                  text  = local.cloudfront_distribution_ids[env]
+                  value = local.cloudfront_distribution_ids[env]
+                }
                 }) : v.name == "gh_owner" ? merge(v, {
                 query   = var.github_owner
                 current = { text = var.github_owner, value = var.github_owner }

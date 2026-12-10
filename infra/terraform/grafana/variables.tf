@@ -47,9 +47,23 @@ variable "enable_cloudwatch_scrape" {
     Defaults to true once org RCP allows Grafana account 008923505280
     to sts:AssumeRole (see README). Set false to tear down the scrape
     job without removing the IAM role.
+    After dashboards query shared live CloudWatch DS cloudwatch-platform,
+    set false in gitignored terraform.tfvars and apply to pause idle
+    GetMetricData cost (platform ADR 0004).
   EOT
   type        = bool
   default     = true
+}
+
+variable "cloudfront_distribution_ids" {
+  description = <<-EOT
+    Optional per-env CloudFront DistributionId overrides for live CloudWatch
+    dashboard panels (keys: prod, stg). When unset, grafana Terraform reads
+    distribution_id from AWS env remote state. Used as dashboard textbox
+    cf_distribution_id.
+  EOT
+  type        = map(string)
+  default     = {}
 }
 
 variable "sm_url" {
