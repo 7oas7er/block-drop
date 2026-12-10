@@ -23,9 +23,17 @@ sm_access_token = "glsm_..."
 # Grafana → Cloud Provider → AWS → Add account:
 # grafana_aws_external_id = "..."
 
-# Cloud Provider AWS account + CloudWatch scrape (default on). Set false to remove
-# scrape job without removing the IAM role.
+# Cloud Provider AWS account + CloudWatch scrape (default on). Dashboard panels
+# query shared live DS cloudwatch-platform (platform shared-obs); after apply,
+# set false here to pause per-app scrape idle GetMetricData cost.
 # enable_cloudwatch_scrape = false
+
+# Optional CloudFront DistributionId overrides for live CloudWatch panels.
+# Defaults come from AWS env remote state (distribution_id outputs).
+# cloudfront_distribution_ids = {
+#   prod = "E..."
+#   stg  = "E..."
+# }
 
 # Cloudflare zoneTag for dashboard panels (Infinity DS owned by 7oas7er/platform shared-obs).
 # cloudflare_zone_tag    = "701810fff825f90c0eea671970a0cc9e"

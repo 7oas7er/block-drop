@@ -5,7 +5,7 @@
 
 ## Context
 
-Multiple monitoring SaaS products (Checkly, Datadog, New Relic, Cloudflare as a second APM) raise cost, tokens, and AI drift. Grafana Cloud Free already covers synthetics, CloudWatch scrape, and dashboards; Cloudflare edge analytics can be **pulled into** Grafana via GraphQL.
+Multiple monitoring SaaS products (Checkly, Datadog, New Relic, Cloudflare as a second APM) raise cost, tokens, and AI drift. Grafana Cloud Free already covers synthetics, CloudWatch, and dashboards; Cloudflare edge analytics can be **pulled into** Grafana via GraphQL.
 
 ## Decision
 
@@ -16,3 +16,4 @@ Multiple monitoring SaaS products (Checkly, Datadog, New Relic, Cloudflare as a 
 - Terraform for observability lives under `infra/terraform/grafana/`.
 - Agents must not “helpfully” add Checkly/Datadog/etc. or turn Cloudflare into application monitoring.
 - App dashboards follow the dual-env template in [`docs/grafana-dashboard-template.md`](../grafana-dashboard-template.md) (Production + Staging; fixed-window traffic/errors/latency; synthetics; Cloudflare edge; GitHub CI) — same pattern as Block Drop and Netrunner.
+- CloudWatch **panels** use the shared live DS `cloudwatch-platform` (platform ADR 0004 / app [ADR 0008](0008-shared-live-cloudwatch-datasource.md)); per-app Cloud Provider scrape remains optional (`enable_cloudwatch_scrape`) until paused after migrate.

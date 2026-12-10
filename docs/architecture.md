@@ -21,13 +21,13 @@ Full platform write-up: [platform docs/architecture.md](https://github.com/7oas7
 | `block-drop/` | Static game |
 | `infra/terraform/aws/` | S3, CloudFront, Lambda high-scores, OIDC deploy/plan |
 | `infra/terraform/cloudflare/` | **DNS only** for Block Drop hosts |
-| `infra/terraform/grafana/` | Folder, **prod+stg** dashboards, synthetics, CloudWatch scrape, GitHub DS `github-block-drop` (layout: [`grafana-dashboard-template.md`](grafana-dashboard-template.md)) |
+| `infra/terraform/grafana/` | Folder, **prod+stg** dashboards, synthetics, optional CloudWatch scrape toggle, GitHub DS `github-block-drop` (layout: [`grafana-dashboard-template.md`](grafana-dashboard-template.md)); CloudWatch panels → platform DS `cloudwatch-platform` |
 | `.github/workflows/` | Tests, deploy, terraform plan (never apply) |
 
 ## What platform owns (do not recreate here)
 
 - Zone rulesets: origin-verify, cache, www/apex redirects, `/api/scores` rate limit, SSL
-- Shared Infinity DS `infinity-cloudflare` and GitHub catalog **plugin**
+- Shared Infinity DS `infinity-cloudflare`, CloudWatch DS `cloudwatch-platform`, and GitHub catalog **plugin**
 
 ## Traffic path
 
