@@ -14,6 +14,8 @@ Source pattern: this repo (`block-drop` + `app-*` Cursor rules) **plus** [`7oas7
 
 **Fundamental:** the new app is its **own repository**. It must depend on platform for zone rulesets and shared Infinity/GitHub plugin — **not** on Block Drop or any sibling app.
 
+**Cost guardrail (inherited):** keep AWS inside the shared free-tier target in [`platform/docs/cost-guardrail.md`](https://github.com/7oas7er/platform/blob/main/docs/cost-guardrail.md). Carry over the Cost guardrail section + DoD item from this template’s `AGENTS.md` and the `app-core` bullet; do not copy the EUR number into the new app.
+
 For an **existing** app that was not cloned from this template, use **`gap-against-app-template`** instead (gap table + migration plan).
 
 ## Preconditions

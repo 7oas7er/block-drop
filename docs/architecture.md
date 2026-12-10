@@ -36,3 +36,5 @@ Browser → Cloudflare (custom domain) → inject `X-Origin-Verify` → CloudFro
 ## New apps
 
 Use [`.cursor/skills/new-app-from-template/`](../.cursor/skills/new-app-from-template/) — always wire DNS-only Cloudflare + platform `shared-edge` / `shared-obs`; never put zone rulesets or Infinity into the new app’s first PR as “owned by Block Drop.”
+
+Clones inherit the shared AWS cost guardrail from platform ([`docs/cost-guardrail.md`](https://github.com/7oas7er/platform/blob/main/docs/cost-guardrail.md)) via this repo’s `AGENTS.md` / `app-core` rule — link there; do not copy the EUR target into the app.
