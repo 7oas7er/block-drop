@@ -61,7 +61,7 @@ Keep this order and these row titles (env-specific hostnames/jobs inside panels)
 
 1. **Traffic — request rate (req/s)** — five fixed windows (see locked table above).
 2. **Errors — 4xx / 5xx (% of requests; CF Adaptive ≤30d; year = CloudWatch)** — see locked table above.
-3. **Latency — origin (CloudFront) + CF `originResponseDurationMs`**
+3. **Latency — CF edge TTFB + origin duration (Adaptive ≤30d; avg + P50/P95)**
 4. **Synthetics — availability** — site + critical API uptime stats, success/latency charts, check logs
 5. **Cloudflare — volume** — bandwidth, visits, status mix
 6. **Cloudflare — cache & bots** — cache status, verified bots, countries
@@ -72,38 +72,38 @@ Annotation: **GitHub commits** on the GitHub DS (`owner`/`repository` from varia
 
 ## Fixed time windows (traffic / errors / latency)
 
-Metric tiles use **panel `timeFrom`**, not the dashboard picker alone — so hour/day/week/month/year stay comparable.
+Metric tiles use **panel `timeFrom`**, not the dashboard picker alone — so hour/day/week/month/(year for traffic/errors) stay comparable.
 
 | Window label | `timeFrom` | Source |
 |--------------|------------|--------|
 | Last hour | `now-1h` | Cloudflare Adaptive (`datetimeMinute`) |
 | Last day | `now-1d` | Cloudflare Adaptive (`datetimeHour`) |
 | Last week | `now-7d` | Cloudflare Adaptive (`datetimeHour`) |
-| Last month | `now-29d` | Cloudflare Adaptive (`datetimeHour`) — Free max span ≈ 30d; use **29d** so inclusive bounds stay under `maxDuration`; **no** `datetimeDay_ASC` |
-| Last year | `now-365d` | Live CloudWatch DS `cloudwatch-platform` (AWS retains ~15 months). CloudFront: `us-east-1`, dimensions `DistributionId=${cf_distribution_id}` + `Region=Global` |
+| Last month | `now-29d` | Cloudflare Adaptive (`datetimeHour`) — Adaptive max span ≈ 30d; use **29d** so inclusive bounds stay under `maxDuration`; **no** `datetimeDay_ASC` |
+| Last year | `now-365d` | Traffic/errors only: live CloudWatch DS `cloudwatch-platform` (AWS retains ~15 months). CloudFront: `us-east-1`, dimensions `DistributionId=${cf_distribution_id}` + `Region=Global`. **No** latency year tile. |
 
 ## Formatting / layout
 
-- Grid width **24**. Traffic/errors/latency tiles: **h=4, w=8**, **3 per row** (five windows → two rows: 3+2).
+- Grid width **24**. Traffic/errors/latency tiles: **h=4, w=8**, **3 per row** (traffic/errors five windows → two rows: 3+2; latency four Adaptive windows → 3+1).
 - Timeseries: line width 2, light fill; request/error volume may use bars where the generator does.
 - Legend list at bottom; multi tooltip.
 - Synthetics uptime as **stat** panels; same tile size as metric windows where practical.
 - Prefer env-scoped titles in synthetics (`prod site`, `stg /api/…`).
 
-## Cloudflare Free constraints (do not “fix” by expanding queries)
+## Cloudflare Adaptive constraints (do not “fix” by expanding queries)
 
-- Query **`httpRequestsAdaptiveGroups`** for traffic; **`firewallEventsAdaptive`** (table rows) for firewall — **never** `firewallEventsAdaptiveGroups` on Free.
+- Query **`httpRequestsAdaptiveGroups`** for traffic/latency; **`firewallEventsAdaptive`** (table rows) for firewall — **never** `firewallEventsAdaptiveGroups` unless the zone entitles it (still unused in this template).
 - Infinity GraphQL query must live in `url_options.body_graphql_query` (and/or `url_options.data`). A top-level `data` field is ignored → empty query → misleading JSONata errors.
 - Fixed-window Infinity panels must use **`${__timeFrom:date:iso}` / `${__timeTo:date:iso}`** (Infinity backend macros). Do **not** use Grafana `${__from}` / `${__to}` — those follow the dashboard picker only, so panel `timeFrom` (hour/day/week/month) is ignored and longer tiles look empty.
 - Filter by `clientRequestHTTPHost` for the env host; zone via `${cf_zone}`.
-- Latency: use `avg.originResponseDurationMs` — Free does **not** entitle edge TTFB (`edgeTimeToFirstByteMs`).
-- Year-window traffic/errors + OriginLatency: query shared live CloudWatch DS **`cloudwatch-platform`** (not Prometheus `aws_*` scrape series). CloudFront metrics: region `us-east-1`, dimensions `DistributionId` + `Region=Global`, account `877710816497`. Inject `${cf_distribution_id}` from AWS env remote state / `cloudfront_distribution_ids`.
+- Latency (Infinity-only): `avg` + quantiles P50/P95 for `edgeTimeToFirstByteMs` and `originResponseDurationMs` (Pro Website entitlements on `7oas7er.com`). No year tile — Adaptive max span ≈30d; do **not** add empty CloudWatch `OriginLatency`.
+- Year-window traffic/errors: query shared live CloudWatch DS **`cloudwatch-platform`** (not Prometheus `aws_*` scrape series). CloudFront metrics: region `us-east-1`, dimensions `DistributionId` + `Region=Global`, account `877710816497`. Inject `${cf_distribution_id}` from AWS env remote state / `cloudfront_distribution_ids`.
 
 ## CloudWatch expectations
 
 - **Panels** use platform DS `cloudwatch-platform` (on-demand `GetMetricData`). Do **not** recreate that DS in the app root.
-- OriginLatency + year windows: CloudFront in `us-east-1` with `Region=Global`. Lambda / other regional metrics: `eu-north-1`.
-- No dedicated “CloudWatch section” on the dashboard — live queries feed origin latency + year tiles only (alongside CF Adaptive for ≤29d).
+- Year-window traffic/errors: CloudFront in `us-east-1` with `Region=Global`. Lambda / other regional metrics: `eu-north-1`.
+- No dedicated “CloudWatch section” on the dashboard — live queries feed traffic/errors year tiles only (alongside CF Adaptive for ≤29d). Latency is Infinity-only.
 - **`enable_cloudwatch_scrape`** gates scrape jobs only (default unchanged); keep the Cloud Provider AWS account link managed for platform billing reuse. After panels are applied, set `enable_cloudwatch_scrape = false` in gitignored tfvars and apply to pause idle scrape cost ([ADR 0008](adr/0008-shared-live-cloudwatch-datasource.md)).
 
 ## GitHub CI panels

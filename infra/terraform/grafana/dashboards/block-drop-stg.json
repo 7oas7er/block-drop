@@ -1181,7 +1181,7 @@
     },
     {
       "type": "row",
-      "title": "Latency \u2014 CF OriginLatency + CF origin duration (no Free edge TTFB)",
+      "title": "Latency \u2014 CF edge TTFB + origin duration (Adaptive \u226430d)",
       "gridPos": {
         "h": 1,
         "w": 24,
@@ -1195,7 +1195,7 @@
       "id": 14,
       "type": "timeseries",
       "title": "Last hour",
-      "description": "CloudFront OriginLatency (stg-block-drop-site-distribution) via cloudwatch-platform and Cloudflare avg.originResponseDurationMs (blockdrop-stg.7oas7er.com). Free plan does not expose edge TTFB.",
+      "description": "Cloudflare Adaptive edge TTFB + origin duration (blockdrop-stg.7oas7er.com), fixed range now-1h. avg + quantiles P50/P95 for edgeTimeToFirstByteMs and originResponseDurationMs (Pro Website entitlements; Adaptive \u2264~30d).",
       "gridPos": {
         "h": 4,
         "w": 8,
@@ -1204,19 +1204,18 @@
       },
       "timeFrom": "now-1h",
       "datasource": {
-        "type": "datasource",
-        "uid": "-- Mixed --"
+        "type": "yesoreyeram-infinity-datasource",
+        "uid": "${infinity}"
       },
       "fieldConfig": {
         "defaults": {
           "unit": "ms",
           "custom": {
-            "drawStyle": "bars",
-            "lineWidth": 1,
-            "fillOpacity": 80,
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 10,
             "spanNulls": false,
-            "showPoints": "never",
-            "barAlignment": 0
+            "showPoints": "auto"
           }
         },
         "overrides": []
@@ -1235,40 +1234,16 @@
       "targets": [
         {
           "refId": "A",
-          "datasource": {
-            "type": "cloudwatch",
-            "uid": "cloudwatch-platform"
-          },
-          "queryMode": "Metrics",
-          "metricQueryType": 0,
-          "metricEditorMode": 0,
-          "namespace": "AWS/CloudFront",
-          "metricName": "OriginLatency",
-          "statistic": "Average",
-          "dimensions": {
-            "DistributionId": "${cf_distribution_id}",
-            "Region": "Global"
-          },
-          "matchExact": true,
-          "period": "",
-          "region": "us-east-1",
-          "accountId": "877710816497",
-          "expression": "",
-          "label": "CF OriginLatency",
-          "id": "m1"
-        },
-        {
-          "refId": "B",
           "type": "graphql",
           "source": "url",
           "format": "timeseries",
           "url": "https://api.cloudflare.com/client/v4/graphql",
           "url_options": {
             "method": "POST",
-            "data": "query {\n  viewer {\n    zones(filter: { zoneTag: \"${cf_zone}\" }) {\n      httpRequestsAdaptiveGroups(\n        limit: 2000\n        orderBy: [datetimeMinute_ASC]\n        filter: {\n          datetime_geq: \"${__timeFrom:date:iso}\"\n          datetime_leq: \"${__timeTo:date:iso}\"\n          clientRequestHTTPHost: \"blockdrop-stg.7oas7er.com\"\n        }\n      ) {\n        count\n        avg {\n          originResponseDurationMs\n        }\n        dimensions { datetimeMinute }\n      }\n    }\n  }\n}",
+            "data": "query {\n  viewer {\n    zones(filter: { zoneTag: \"${cf_zone}\" }) {\n      httpRequestsAdaptiveGroups(\n        limit: 2000\n        orderBy: [datetimeMinute_ASC]\n        filter: {\n          datetime_geq: \"${__timeFrom:date:iso}\"\n          datetime_leq: \"${__timeTo:date:iso}\"\n          clientRequestHTTPHost: \"blockdrop-stg.7oas7er.com\"\n        }\n      ) {\n        count\n        avg {\n          edgeTimeToFirstByteMs\n          originResponseDurationMs\n        }\n        quantiles {\n          edgeTimeToFirstByteMsP50\n          edgeTimeToFirstByteMsP95\n          originResponseDurationMsP50\n          originResponseDurationMsP95\n        }\n        dimensions { datetimeMinute }\n      }\n    }\n  }\n}",
             "body_type": "graphql",
             "body_content_type": "application/json",
-            "body_graphql_query": "query {\n  viewer {\n    zones(filter: { zoneTag: \"${cf_zone}\" }) {\n      httpRequestsAdaptiveGroups(\n        limit: 2000\n        orderBy: [datetimeMinute_ASC]\n        filter: {\n          datetime_geq: \"${__timeFrom:date:iso}\"\n          datetime_leq: \"${__timeTo:date:iso}\"\n          clientRequestHTTPHost: \"blockdrop-stg.7oas7er.com\"\n        }\n      ) {\n        count\n        avg {\n          originResponseDurationMs\n        }\n        dimensions { datetimeMinute }\n      }\n    }\n  }\n}"
+            "body_graphql_query": "query {\n  viewer {\n    zones(filter: { zoneTag: \"${cf_zone}\" }) {\n      httpRequestsAdaptiveGroups(\n        limit: 2000\n        orderBy: [datetimeMinute_ASC]\n        filter: {\n          datetime_geq: \"${__timeFrom:date:iso}\"\n          datetime_leq: \"${__timeTo:date:iso}\"\n          clientRequestHTTPHost: \"blockdrop-stg.7oas7er.com\"\n        }\n      ) {\n        count\n        avg {\n          edgeTimeToFirstByteMs\n          originResponseDurationMs\n        }\n        quantiles {\n          edgeTimeToFirstByteMsP50\n          edgeTimeToFirstByteMsP95\n          originResponseDurationMsP50\n          originResponseDurationMsP95\n        }\n        dimensions { datetimeMinute }\n      }\n    }\n  }\n}"
           },
           "parser": "backend",
           "root_selector": "data.viewer.zones.0.httpRequestsAdaptiveGroups",
@@ -1279,17 +1254,38 @@
               "type": "timestamp"
             },
             {
+              "selector": "avg.edgeTimeToFirstByteMs",
+              "text": "Edge TTFB avg",
+              "type": "number"
+            },
+            {
+              "selector": "quantiles.edgeTimeToFirstByteMsP50",
+              "text": "Edge TTFB P50",
+              "type": "number"
+            },
+            {
+              "selector": "quantiles.edgeTimeToFirstByteMsP95",
+              "text": "Edge TTFB P95",
+              "type": "number"
+            },
+            {
               "selector": "avg.originResponseDurationMs",
-              "text": "CF origin duration",
+              "text": "Origin duration avg",
+              "type": "number"
+            },
+            {
+              "selector": "quantiles.originResponseDurationMsP50",
+              "text": "Origin duration P50",
+              "type": "number"
+            },
+            {
+              "selector": "quantiles.originResponseDurationMsP95",
+              "text": "Origin duration P95",
               "type": "number"
             }
           ],
           "filters": [],
-          "data": "",
-          "datasource": {
-            "type": "yesoreyeram-infinity-datasource",
-            "uid": "${infinity}"
-          }
+          "data": ""
         }
       ]
     },
@@ -1297,7 +1293,7 @@
       "id": 15,
       "type": "timeseries",
       "title": "Last day",
-      "description": "CloudFront OriginLatency (stg-block-drop-site-distribution) via cloudwatch-platform and Cloudflare avg.originResponseDurationMs (blockdrop-stg.7oas7er.com). Free plan does not expose edge TTFB.",
+      "description": "Cloudflare Adaptive edge TTFB + origin duration (blockdrop-stg.7oas7er.com), fixed range now-1d. avg + quantiles P50/P95 for edgeTimeToFirstByteMs and originResponseDurationMs (Pro Website entitlements; Adaptive \u2264~30d).",
       "gridPos": {
         "h": 4,
         "w": 8,
@@ -1306,19 +1302,18 @@
       },
       "timeFrom": "now-1d",
       "datasource": {
-        "type": "datasource",
-        "uid": "-- Mixed --"
+        "type": "yesoreyeram-infinity-datasource",
+        "uid": "${infinity}"
       },
       "fieldConfig": {
         "defaults": {
           "unit": "ms",
           "custom": {
-            "drawStyle": "bars",
-            "lineWidth": 1,
-            "fillOpacity": 80,
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 10,
             "spanNulls": false,
-            "showPoints": "never",
-            "barAlignment": 0
+            "showPoints": "auto"
           }
         },
         "overrides": []
@@ -1337,40 +1332,16 @@
       "targets": [
         {
           "refId": "A",
-          "datasource": {
-            "type": "cloudwatch",
-            "uid": "cloudwatch-platform"
-          },
-          "queryMode": "Metrics",
-          "metricQueryType": 0,
-          "metricEditorMode": 0,
-          "namespace": "AWS/CloudFront",
-          "metricName": "OriginLatency",
-          "statistic": "Average",
-          "dimensions": {
-            "DistributionId": "${cf_distribution_id}",
-            "Region": "Global"
-          },
-          "matchExact": true,
-          "period": "",
-          "region": "us-east-1",
-          "accountId": "877710816497",
-          "expression": "",
-          "label": "CF OriginLatency",
-          "id": "m1"
-        },
-        {
-          "refId": "B",
           "type": "graphql",
           "source": "url",
           "format": "timeseries",
           "url": "https://api.cloudflare.com/client/v4/graphql",
           "url_options": {
             "method": "POST",
-            "data": "query {\n  viewer {\n    zones(filter: { zoneTag: \"${cf_zone}\" }) {\n      httpRequestsAdaptiveGroups(\n        limit: 2000\n        orderBy: [datetimeHour_ASC]\n        filter: {\n          datetime_geq: \"${__timeFrom:date:iso}\"\n          datetime_leq: \"${__timeTo:date:iso}\"\n          clientRequestHTTPHost: \"blockdrop-stg.7oas7er.com\"\n        }\n      ) {\n        count\n        avg {\n          originResponseDurationMs\n        }\n        dimensions { datetimeHour }\n      }\n    }\n  }\n}",
+            "data": "query {\n  viewer {\n    zones(filter: { zoneTag: \"${cf_zone}\" }) {\n      httpRequestsAdaptiveGroups(\n        limit: 2000\n        orderBy: [datetimeHour_ASC]\n        filter: {\n          datetime_geq: \"${__timeFrom:date:iso}\"\n          datetime_leq: \"${__timeTo:date:iso}\"\n          clientRequestHTTPHost: \"blockdrop-stg.7oas7er.com\"\n        }\n      ) {\n        count\n        avg {\n          edgeTimeToFirstByteMs\n          originResponseDurationMs\n        }\n        quantiles {\n          edgeTimeToFirstByteMsP50\n          edgeTimeToFirstByteMsP95\n          originResponseDurationMsP50\n          originResponseDurationMsP95\n        }\n        dimensions { datetimeHour }\n      }\n    }\n  }\n}",
             "body_type": "graphql",
             "body_content_type": "application/json",
-            "body_graphql_query": "query {\n  viewer {\n    zones(filter: { zoneTag: \"${cf_zone}\" }) {\n      httpRequestsAdaptiveGroups(\n        limit: 2000\n        orderBy: [datetimeHour_ASC]\n        filter: {\n          datetime_geq: \"${__timeFrom:date:iso}\"\n          datetime_leq: \"${__timeTo:date:iso}\"\n          clientRequestHTTPHost: \"blockdrop-stg.7oas7er.com\"\n        }\n      ) {\n        count\n        avg {\n          originResponseDurationMs\n        }\n        dimensions { datetimeHour }\n      }\n    }\n  }\n}"
+            "body_graphql_query": "query {\n  viewer {\n    zones(filter: { zoneTag: \"${cf_zone}\" }) {\n      httpRequestsAdaptiveGroups(\n        limit: 2000\n        orderBy: [datetimeHour_ASC]\n        filter: {\n          datetime_geq: \"${__timeFrom:date:iso}\"\n          datetime_leq: \"${__timeTo:date:iso}\"\n          clientRequestHTTPHost: \"blockdrop-stg.7oas7er.com\"\n        }\n      ) {\n        count\n        avg {\n          edgeTimeToFirstByteMs\n          originResponseDurationMs\n        }\n        quantiles {\n          edgeTimeToFirstByteMsP50\n          edgeTimeToFirstByteMsP95\n          originResponseDurationMsP50\n          originResponseDurationMsP95\n        }\n        dimensions { datetimeHour }\n      }\n    }\n  }\n}"
           },
           "parser": "backend",
           "root_selector": "data.viewer.zones.0.httpRequestsAdaptiveGroups",
@@ -1381,17 +1352,38 @@
               "type": "timestamp"
             },
             {
+              "selector": "avg.edgeTimeToFirstByteMs",
+              "text": "Edge TTFB avg",
+              "type": "number"
+            },
+            {
+              "selector": "quantiles.edgeTimeToFirstByteMsP50",
+              "text": "Edge TTFB P50",
+              "type": "number"
+            },
+            {
+              "selector": "quantiles.edgeTimeToFirstByteMsP95",
+              "text": "Edge TTFB P95",
+              "type": "number"
+            },
+            {
               "selector": "avg.originResponseDurationMs",
-              "text": "CF origin duration",
+              "text": "Origin duration avg",
+              "type": "number"
+            },
+            {
+              "selector": "quantiles.originResponseDurationMsP50",
+              "text": "Origin duration P50",
+              "type": "number"
+            },
+            {
+              "selector": "quantiles.originResponseDurationMsP95",
+              "text": "Origin duration P95",
               "type": "number"
             }
           ],
           "filters": [],
-          "data": "",
-          "datasource": {
-            "type": "yesoreyeram-infinity-datasource",
-            "uid": "${infinity}"
-          }
+          "data": ""
         }
       ]
     },
@@ -1399,7 +1391,7 @@
       "id": 16,
       "type": "timeseries",
       "title": "Last week",
-      "description": "CloudFront OriginLatency (stg-block-drop-site-distribution) via cloudwatch-platform and Cloudflare avg.originResponseDurationMs (blockdrop-stg.7oas7er.com). Free plan does not expose edge TTFB.",
+      "description": "Cloudflare Adaptive edge TTFB + origin duration (blockdrop-stg.7oas7er.com), fixed range now-7d. avg + quantiles P50/P95 for edgeTimeToFirstByteMs and originResponseDurationMs (Pro Website entitlements; Adaptive \u2264~30d).",
       "gridPos": {
         "h": 4,
         "w": 8,
@@ -1408,19 +1400,18 @@
       },
       "timeFrom": "now-7d",
       "datasource": {
-        "type": "datasource",
-        "uid": "-- Mixed --"
+        "type": "yesoreyeram-infinity-datasource",
+        "uid": "${infinity}"
       },
       "fieldConfig": {
         "defaults": {
           "unit": "ms",
           "custom": {
-            "drawStyle": "bars",
-            "lineWidth": 1,
-            "fillOpacity": 80,
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 10,
             "spanNulls": false,
-            "showPoints": "never",
-            "barAlignment": 0
+            "showPoints": "auto"
           }
         },
         "overrides": []
@@ -1439,40 +1430,16 @@
       "targets": [
         {
           "refId": "A",
-          "datasource": {
-            "type": "cloudwatch",
-            "uid": "cloudwatch-platform"
-          },
-          "queryMode": "Metrics",
-          "metricQueryType": 0,
-          "metricEditorMode": 0,
-          "namespace": "AWS/CloudFront",
-          "metricName": "OriginLatency",
-          "statistic": "Average",
-          "dimensions": {
-            "DistributionId": "${cf_distribution_id}",
-            "Region": "Global"
-          },
-          "matchExact": true,
-          "period": "",
-          "region": "us-east-1",
-          "accountId": "877710816497",
-          "expression": "",
-          "label": "CF OriginLatency",
-          "id": "m1"
-        },
-        {
-          "refId": "B",
           "type": "graphql",
           "source": "url",
           "format": "timeseries",
           "url": "https://api.cloudflare.com/client/v4/graphql",
           "url_options": {
             "method": "POST",
-            "data": "query {\n  viewer {\n    zones(filter: { zoneTag: \"${cf_zone}\" }) {\n      httpRequestsAdaptiveGroups(\n        limit: 2000\n        orderBy: [datetimeHour_ASC]\n        filter: {\n          datetime_geq: \"${__timeFrom:date:iso}\"\n          datetime_leq: \"${__timeTo:date:iso}\"\n          clientRequestHTTPHost: \"blockdrop-stg.7oas7er.com\"\n        }\n      ) {\n        count\n        avg {\n          originResponseDurationMs\n        }\n        dimensions { datetimeHour }\n      }\n    }\n  }\n}",
+            "data": "query {\n  viewer {\n    zones(filter: { zoneTag: \"${cf_zone}\" }) {\n      httpRequestsAdaptiveGroups(\n        limit: 2000\n        orderBy: [datetimeHour_ASC]\n        filter: {\n          datetime_geq: \"${__timeFrom:date:iso}\"\n          datetime_leq: \"${__timeTo:date:iso}\"\n          clientRequestHTTPHost: \"blockdrop-stg.7oas7er.com\"\n        }\n      ) {\n        count\n        avg {\n          edgeTimeToFirstByteMs\n          originResponseDurationMs\n        }\n        quantiles {\n          edgeTimeToFirstByteMsP50\n          edgeTimeToFirstByteMsP95\n          originResponseDurationMsP50\n          originResponseDurationMsP95\n        }\n        dimensions { datetimeHour }\n      }\n    }\n  }\n}",
             "body_type": "graphql",
             "body_content_type": "application/json",
-            "body_graphql_query": "query {\n  viewer {\n    zones(filter: { zoneTag: \"${cf_zone}\" }) {\n      httpRequestsAdaptiveGroups(\n        limit: 2000\n        orderBy: [datetimeHour_ASC]\n        filter: {\n          datetime_geq: \"${__timeFrom:date:iso}\"\n          datetime_leq: \"${__timeTo:date:iso}\"\n          clientRequestHTTPHost: \"blockdrop-stg.7oas7er.com\"\n        }\n      ) {\n        count\n        avg {\n          originResponseDurationMs\n        }\n        dimensions { datetimeHour }\n      }\n    }\n  }\n}"
+            "body_graphql_query": "query {\n  viewer {\n    zones(filter: { zoneTag: \"${cf_zone}\" }) {\n      httpRequestsAdaptiveGroups(\n        limit: 2000\n        orderBy: [datetimeHour_ASC]\n        filter: {\n          datetime_geq: \"${__timeFrom:date:iso}\"\n          datetime_leq: \"${__timeTo:date:iso}\"\n          clientRequestHTTPHost: \"blockdrop-stg.7oas7er.com\"\n        }\n      ) {\n        count\n        avg {\n          edgeTimeToFirstByteMs\n          originResponseDurationMs\n        }\n        quantiles {\n          edgeTimeToFirstByteMsP50\n          edgeTimeToFirstByteMsP95\n          originResponseDurationMsP50\n          originResponseDurationMsP95\n        }\n        dimensions { datetimeHour }\n      }\n    }\n  }\n}"
           },
           "parser": "backend",
           "root_selector": "data.viewer.zones.0.httpRequestsAdaptiveGroups",
@@ -1483,17 +1450,38 @@
               "type": "timestamp"
             },
             {
+              "selector": "avg.edgeTimeToFirstByteMs",
+              "text": "Edge TTFB avg",
+              "type": "number"
+            },
+            {
+              "selector": "quantiles.edgeTimeToFirstByteMsP50",
+              "text": "Edge TTFB P50",
+              "type": "number"
+            },
+            {
+              "selector": "quantiles.edgeTimeToFirstByteMsP95",
+              "text": "Edge TTFB P95",
+              "type": "number"
+            },
+            {
               "selector": "avg.originResponseDurationMs",
-              "text": "CF origin duration",
+              "text": "Origin duration avg",
+              "type": "number"
+            },
+            {
+              "selector": "quantiles.originResponseDurationMsP50",
+              "text": "Origin duration P50",
+              "type": "number"
+            },
+            {
+              "selector": "quantiles.originResponseDurationMsP95",
+              "text": "Origin duration P95",
               "type": "number"
             }
           ],
           "filters": [],
-          "data": "",
-          "datasource": {
-            "type": "yesoreyeram-infinity-datasource",
-            "uid": "${infinity}"
-          }
+          "data": ""
         }
       ]
     },
@@ -1501,7 +1489,7 @@
       "id": 17,
       "type": "timeseries",
       "title": "Last month",
-      "description": "CloudFront OriginLatency (stg-block-drop-site-distribution) via cloudwatch-platform and Cloudflare avg.originResponseDurationMs (blockdrop-stg.7oas7er.com). Free plan does not expose edge TTFB.",
+      "description": "Cloudflare Adaptive edge TTFB + origin duration (blockdrop-stg.7oas7er.com), fixed range now-29d. avg + quantiles P50/P95 for edgeTimeToFirstByteMs and originResponseDurationMs (Pro Website entitlements; Adaptive \u2264~30d).",
       "gridPos": {
         "h": 4,
         "w": 8,
@@ -1510,19 +1498,18 @@
       },
       "timeFrom": "now-29d",
       "datasource": {
-        "type": "datasource",
-        "uid": "-- Mixed --"
+        "type": "yesoreyeram-infinity-datasource",
+        "uid": "${infinity}"
       },
       "fieldConfig": {
         "defaults": {
           "unit": "ms",
           "custom": {
-            "drawStyle": "bars",
-            "lineWidth": 1,
-            "fillOpacity": 80,
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 10,
             "spanNulls": false,
-            "showPoints": "never",
-            "barAlignment": 0
+            "showPoints": "auto"
           }
         },
         "overrides": []
@@ -1541,40 +1528,16 @@
       "targets": [
         {
           "refId": "A",
-          "datasource": {
-            "type": "cloudwatch",
-            "uid": "cloudwatch-platform"
-          },
-          "queryMode": "Metrics",
-          "metricQueryType": 0,
-          "metricEditorMode": 0,
-          "namespace": "AWS/CloudFront",
-          "metricName": "OriginLatency",
-          "statistic": "Average",
-          "dimensions": {
-            "DistributionId": "${cf_distribution_id}",
-            "Region": "Global"
-          },
-          "matchExact": true,
-          "period": "",
-          "region": "us-east-1",
-          "accountId": "877710816497",
-          "expression": "",
-          "label": "CF OriginLatency",
-          "id": "m1"
-        },
-        {
-          "refId": "B",
           "type": "graphql",
           "source": "url",
           "format": "timeseries",
           "url": "https://api.cloudflare.com/client/v4/graphql",
           "url_options": {
             "method": "POST",
-            "data": "query {\n  viewer {\n    zones(filter: { zoneTag: \"${cf_zone}\" }) {\n      httpRequestsAdaptiveGroups(\n        limit: 2000\n        orderBy: [datetimeHour_ASC]\n        filter: {\n          datetime_geq: \"${__timeFrom:date:iso}\"\n          datetime_leq: \"${__timeTo:date:iso}\"\n          clientRequestHTTPHost: \"blockdrop-stg.7oas7er.com\"\n        }\n      ) {\n        count\n        avg {\n          originResponseDurationMs\n        }\n        dimensions { datetimeHour }\n      }\n    }\n  }\n}",
+            "data": "query {\n  viewer {\n    zones(filter: { zoneTag: \"${cf_zone}\" }) {\n      httpRequestsAdaptiveGroups(\n        limit: 2000\n        orderBy: [datetimeHour_ASC]\n        filter: {\n          datetime_geq: \"${__timeFrom:date:iso}\"\n          datetime_leq: \"${__timeTo:date:iso}\"\n          clientRequestHTTPHost: \"blockdrop-stg.7oas7er.com\"\n        }\n      ) {\n        count\n        avg {\n          edgeTimeToFirstByteMs\n          originResponseDurationMs\n        }\n        quantiles {\n          edgeTimeToFirstByteMsP50\n          edgeTimeToFirstByteMsP95\n          originResponseDurationMsP50\n          originResponseDurationMsP95\n        }\n        dimensions { datetimeHour }\n      }\n    }\n  }\n}",
             "body_type": "graphql",
             "body_content_type": "application/json",
-            "body_graphql_query": "query {\n  viewer {\n    zones(filter: { zoneTag: \"${cf_zone}\" }) {\n      httpRequestsAdaptiveGroups(\n        limit: 2000\n        orderBy: [datetimeHour_ASC]\n        filter: {\n          datetime_geq: \"${__timeFrom:date:iso}\"\n          datetime_leq: \"${__timeTo:date:iso}\"\n          clientRequestHTTPHost: \"blockdrop-stg.7oas7er.com\"\n        }\n      ) {\n        count\n        avg {\n          originResponseDurationMs\n        }\n        dimensions { datetimeHour }\n      }\n    }\n  }\n}"
+            "body_graphql_query": "query {\n  viewer {\n    zones(filter: { zoneTag: \"${cf_zone}\" }) {\n      httpRequestsAdaptiveGroups(\n        limit: 2000\n        orderBy: [datetimeHour_ASC]\n        filter: {\n          datetime_geq: \"${__timeFrom:date:iso}\"\n          datetime_leq: \"${__timeTo:date:iso}\"\n          clientRequestHTTPHost: \"blockdrop-stg.7oas7er.com\"\n        }\n      ) {\n        count\n        avg {\n          edgeTimeToFirstByteMs\n          originResponseDurationMs\n        }\n        quantiles {\n          edgeTimeToFirstByteMsP50\n          edgeTimeToFirstByteMsP95\n          originResponseDurationMsP50\n          originResponseDurationMsP95\n        }\n        dimensions { datetimeHour }\n      }\n    }\n  }\n}"
           },
           "parser": "backend",
           "root_selector": "data.viewer.zones.0.httpRequestsAdaptiveGroups",
@@ -1585,85 +1548,38 @@
               "type": "timestamp"
             },
             {
+              "selector": "avg.edgeTimeToFirstByteMs",
+              "text": "Edge TTFB avg",
+              "type": "number"
+            },
+            {
+              "selector": "quantiles.edgeTimeToFirstByteMsP50",
+              "text": "Edge TTFB P50",
+              "type": "number"
+            },
+            {
+              "selector": "quantiles.edgeTimeToFirstByteMsP95",
+              "text": "Edge TTFB P95",
+              "type": "number"
+            },
+            {
               "selector": "avg.originResponseDurationMs",
-              "text": "CF origin duration",
+              "text": "Origin duration avg",
+              "type": "number"
+            },
+            {
+              "selector": "quantiles.originResponseDurationMsP50",
+              "text": "Origin duration P50",
+              "type": "number"
+            },
+            {
+              "selector": "quantiles.originResponseDurationMsP95",
+              "text": "Origin duration P95",
               "type": "number"
             }
           ],
           "filters": [],
-          "data": "",
-          "datasource": {
-            "type": "yesoreyeram-infinity-datasource",
-            "uid": "${infinity}"
-          }
-        }
-      ]
-    },
-    {
-      "id": 18,
-      "type": "timeseries",
-      "title": "Last year",
-      "description": "CloudFront OriginLatency (stg-block-drop-site-distribution) via shared CloudWatch DS cloudwatch-platform. Dimensions: DistributionId=${cf_distribution_id}, Region=Global; region us-east-1. CF Free has no edge TTFB.",
-      "gridPos": {
-        "h": 4,
-        "w": 8,
-        "x": 8,
-        "y": 23
-      },
-      "timeFrom": "now-365d",
-      "datasource": {
-        "type": "cloudwatch",
-        "uid": "cloudwatch-platform"
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "ms",
-          "custom": {
-            "drawStyle": "bars",
-            "lineWidth": 1,
-            "fillOpacity": 80,
-            "spanNulls": false,
-            "showPoints": "never",
-            "barAlignment": 0
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom",
-          "showLegend": true
-        },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "none"
-        }
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "cloudwatch",
-            "uid": "cloudwatch-platform"
-          },
-          "queryMode": "Metrics",
-          "metricQueryType": 0,
-          "metricEditorMode": 0,
-          "namespace": "AWS/CloudFront",
-          "metricName": "OriginLatency",
-          "statistic": "Average",
-          "dimensions": {
-            "DistributionId": "${cf_distribution_id}",
-            "Region": "Global"
-          },
-          "matchExact": true,
-          "period": "",
-          "region": "us-east-1",
-          "accountId": "877710816497",
-          "expression": "",
-          "label": "CF OriginLatency",
-          "id": "m1"
+          "data": ""
         }
       ]
     },
@@ -1676,11 +1592,11 @@
         "x": 0,
         "y": 27
       },
-      "id": 19,
+      "id": 18,
       "collapsed": false
     },
     {
-      "id": 20,
+      "id": 19,
       "type": "stat",
       "title": "stg site",
       "description": "Average probe_success for block-drop-stg-site",
@@ -1740,7 +1656,7 @@
       ]
     },
     {
-      "id": 21,
+      "id": 20,
       "type": "stat",
       "title": "stg /api/scores",
       "description": "Average probe_success for block-drop-stg-scores",
@@ -1800,7 +1716,7 @@
       ]
     },
     {
-      "id": 22,
+      "id": 21,
       "type": "timeseries",
       "title": "Probe success",
       "gridPos": {
@@ -1848,7 +1764,7 @@
       ]
     },
     {
-      "id": 23,
+      "id": 22,
       "type": "timeseries",
       "title": "Probe duration",
       "gridPos": {
@@ -1894,7 +1810,7 @@
       ]
     },
     {
-      "id": 24,
+      "id": 23,
       "type": "timeseries",
       "title": "HTTP status code",
       "gridPos": {
@@ -1940,7 +1856,7 @@
       ]
     },
     {
-      "id": 25,
+      "id": 24,
       "type": "timeseries",
       "title": "HTTP phase latency",
       "description": "DNS / connect / TLS / processing / transfer",
@@ -1991,7 +1907,7 @@
       ]
     },
     {
-      "id": 26,
+      "id": 25,
       "type": "logs",
       "title": "Synthetic check logs",
       "description": "Loki logs from Synthetic Monitoring agents for this environment",
@@ -2032,11 +1948,11 @@
         "x": 0,
         "y": 40
       },
-      "id": 27,
+      "id": 26,
       "collapsed": false
     },
     {
-      "id": 28,
+      "id": 27,
       "type": "timeseries",
       "title": "Bandwidth",
       "description": "sum.edgeResponseBytes for blockdrop-stg.7oas7er.com (eyeball traffic).",
@@ -2109,7 +2025,7 @@
       ]
     },
     {
-      "id": 29,
+      "id": 28,
       "type": "timeseries",
       "title": "Visits",
       "description": "sum.visits for blockdrop-stg.7oas7er.com (Cloudflare visit = page view with external/direct referrer).",
@@ -2182,7 +2098,7 @@
       ]
     },
     {
-      "id": 30,
+      "id": 29,
       "type": "table",
       "title": "Status mix",
       "description": "edgeResponseStatus totals for blockdrop-stg.7oas7er.com in the dashboard range.",
@@ -2245,11 +2161,11 @@
         "x": 0,
         "y": 45
       },
-      "id": 31,
+      "id": 30,
       "collapsed": false
     },
     {
-      "id": 32,
+      "id": 31,
       "type": "table",
       "title": "Cache status",
       "description": "cacheStatus breakdown for blockdrop-stg.7oas7er.com (HIT/MISS/EXPIRED/\u2026).",
@@ -2309,7 +2225,7 @@
       ]
     },
     {
-      "id": 33,
+      "id": 32,
       "type": "table",
       "title": "Verified bots",
       "description": "verifiedBotCategory for blockdrop-stg.7oas7er.com (empty = unverified / human-ish).",
@@ -2364,7 +2280,7 @@
       ]
     },
     {
-      "id": 34,
+      "id": 33,
       "type": "table",
       "title": "Countries",
       "description": "Top clientCountryName for blockdrop-stg.7oas7er.com.",
@@ -2427,11 +2343,11 @@
         "x": 0,
         "y": 50
       },
-      "id": 35,
+      "id": 34,
       "collapsed": false
     },
     {
-      "id": 36,
+      "id": 35,
       "type": "table",
       "title": "Top paths",
       "description": "Top clientRequestPath + method for blockdrop-stg.7oas7er.com.",
@@ -2496,7 +2412,7 @@
       ]
     },
     {
-      "id": 37,
+      "id": 36,
       "type": "table",
       "title": "Firewall events",
       "description": "firewallEventsAdaptive for blockdrop-stg.7oas7er.com (may be empty when no WAF/firewall matches). Free plan: event rows only; aggregated firewall groups are unavailable.",
@@ -2589,11 +2505,11 @@
         "x": 0,
         "y": 59
       },
-      "id": 38,
+      "id": 37,
       "collapsed": false
     },
     {
-      "id": 39,
+      "id": 38,
       "type": "table",
       "title": "Deploy workflow runs",
       "description": "Workflow_Runs for deploy-block-drop.yml.",
@@ -2623,7 +2539,7 @@
       ]
     },
     {
-      "id": 40,
+      "id": 39,
       "type": "table",
       "title": "Terraform plan workflow runs",
       "description": "Workflow_Runs for terraform-plan.yml.",
@@ -2653,7 +2569,7 @@
       ]
     },
     {
-      "id": 41,
+      "id": 40,
       "type": "table",
       "title": "Deploy workflow usage",
       "description": "Workflow_Usage for deploy-block-drop.yml.",
@@ -2683,7 +2599,7 @@
       ]
     },
     {
-      "id": 42,
+      "id": 41,
       "type": "table",
       "title": "Terraform plan workflow usage",
       "description": "Workflow_Usage for terraform-plan.yml.",

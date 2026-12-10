@@ -29,11 +29,13 @@ State key: `grafana/terraform.tfstate` in `shared-block-drop-terraform-state-buc
    - Cloud Provider API URL comes from the stack `cloud_provider_url` automatically (do not invent it from `region_slug`; they can differ).
    - Terraform creates a stack service account `block-drop-terraform` to publish the Block Drop Production and Staging dashboards.
 
-### Cloudflare edge analytics (Free plan)
+### Cloudflare edge analytics
 
 Infinity DS `infinity-cloudflare` and the analytics token are owned by
 [`7oas7er/platform`](https://github.com/7oas7er/platform) `shared-obs`. This root only
-sets `cloudflare_zone_tag` so the dashboard zone variable matches `7oas7er.com`.
+sets `cloudflare_zone_tag` so the dashboard zone variable matches `7oas7er.com`
+(Pro Website — Adaptive edge TTFB + origin duration avg/P50/P95 are entitled;
+query span still ≈30d).
 
 Probe script (optional) still lives under `scripts/` here, or use platform
 `shared-obs/scripts/probe-cloudflare-graphql.sh`.
@@ -67,12 +69,12 @@ Platform template (structure / windows / Free limits / new-app checklist):
 | Block Drop — Production | `blockdrop.7oas7er.com` / `prod-block-drop-site-distribution` |
 | Block Drop — Staging | `blockdrop-stg.7oas7er.com` / `stg-block-drop-site-distribution` |
 
-Top rows use **fixed relative ranges** (hour / day / week / month / year):
+Top rows use **fixed relative ranges** (hour / day / week / month; year for traffic/errors only):
 
 - **Traffic (req/s) / Errors (% of requests)** — locked viz in [`docs/grafana-dashboard-template.md`](../../../docs/grafana-dashboard-template.md) (#143 / #158): req/s not raw counts; prior-period timeshift parked; Errors = one CF Adaptive `ratio { status4xx status5xx }` query, unit `percentunit`, no `joinByField`+`calculateField`. CF Adaptive for ≤29d (`${__timeFrom}`/`${__timeTo}`); year → live CloudWatch DS `cloudwatch-platform` (`Requests` / `PERIOD` for req/s; `4xxErrorRate` / `5xxErrorRate`). Probe: `scripts/probe-cloudflare-graphql.sh`
-- **Latency** — CloudFront `OriginLatency` (live CloudWatch) + Cloudflare `avg.originResponseDurationMs` (Free does **not** expose edge TTFB)
-- Month window is `now-29d` with hourly buckets (`datetimeDay_ASC` is not a valid Adaptive orderBy; `now-30d` can exceed Free `maxDuration`)
-- CloudFront live queries: region `us-east-1`, dimensions `DistributionId=${cf_distribution_id}` + `Region=Global`. Terraform injects DistributionId from AWS env remote state (or `cloudfront_distribution_ids`).
+- **Latency** — Infinity-only Cloudflare Adaptive `avg` + P50/P95 for `edgeTimeToFirstByteMs` and `originResponseDurationMs` (hour/day/week/month). No year tile (Adaptive ≤~30d; empty CloudWatch `OriginLatency` removed)
+- Month window is `now-29d` with hourly buckets (`datetimeDay_ASC` is not a valid Adaptive orderBy; `now-30d` can exceed Adaptive `maxDuration`)
+- CloudFront live queries (traffic/errors year): region `us-east-1`, dimensions `DistributionId=${cf_distribution_id}` + `Region=Global`. Terraform injects DistributionId from AWS env remote state (or `cloudfront_distribution_ids`).
 
 Below that: synthetics (env-scoped site + `/api/scores`); Cloudflare volume / cache & bots / paths & firewall; GitHub CI. No dedicated CloudWatch dashboard section.
 

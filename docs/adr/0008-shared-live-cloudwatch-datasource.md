@@ -12,7 +12,7 @@ Platform now owns a shared CloudWatch data source (`uid` `cloudwatch-platform`, 
 
 ## Decision
 
-1. Block Drop (and template clones) query CloudWatch **on demand** through `cloudwatch-platform` for CloudFront year windows, OriginLatency, and any future Lambda/other AWS metric panels.
+1. Block Drop (and template clones) query CloudWatch **on demand** through `cloudwatch-platform` for CloudFront **traffic/errors year windows** and any future Lambda/other AWS metric panels. Latency panels are Infinity-only (CF Adaptive edge TTFB + origin duration); empty CloudWatch `OriginLatency` is not used.
 2. Keep `enable_cloudwatch_scrape` in code (default unchanged) to gate **scrape jobs only**. The Cloud Provider AWS account link stays managed so platform `platform-aws-billing` can reuse it. After dashboards are applied, set `enable_cloudwatch_scrape = false` in **gitignored** `terraform.tfvars` and apply the grafana root to pause the per-app scrape.
 3. CloudFront panels use dimensions `DistributionId` + `Region=Global`, API region `us-east-1`, account `877710816497`. `${cf_distribution_id}` is injected from AWS env remote state (or `cloudfront_distribution_ids` override).
 
@@ -21,4 +21,4 @@ Platform now owns a shared CloudWatch data source (`uid` `cloudwatch-platform`, 
 - Year history works within AWS CloudWatch retention (~15 months) without Grafana Pro metrics retention.
 - Idle GetMetricData cost drops once scrape is paused; cost scales with dashboard opens.
 - Synthetics, Infinity (Cloudflare), and GitHub panels stay on their existing data sources.
-- Agents must not recreate `cloudwatch-platform` in the app root or revert year/OriginLatency panels to Prometheus `aws_*` scrape series without superseding this ADR.
+- Agents must not recreate `cloudwatch-platform` in the app root or revert traffic/errors year panels to Prometheus `aws_*` scrape series without superseding this ADR.
