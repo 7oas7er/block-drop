@@ -8,7 +8,7 @@ Instructions for Cursor (and similar) agents working in this repo. Platform rule
 - Keep the game under `block-drop/` as **static HTML/CSS/plain JS** — no framework, bundler, package manager, or build step for the game.
 - **Repo isolation**: this app must not become a dependency of sibling apps. Shared edge/obs → [`7oas7er/platform`](https://github.com/7oas7er/platform) (`app → platform` only).
 - **Terraform** is the source of truth for AWS / Cloudflare DNS / Grafana app objects. Do not reintroduce CDK or manage app resources with CloudFormation.
-- **Observability**: Grafana Cloud only. Do not add Checkly, Datadog, New Relic, or similar unless Frank explicitly asks to replace Grafana. Shared Infinity DS + GitHub plugin: [`7oas7er/platform`](https://github.com/7oas7er/platform) `shared-obs`. New apps get **two** env dashboards (Production + Staging) per [`docs/grafana-dashboard-template.md`](docs/grafana-dashboard-template.md) — copy/adapt `infra/terraform/grafana/scripts/generate-env-dashboards.py`, do not invent a one-off layout. Inherit locked Traffic (req/s; prior-period timeshift parked) and Errors (CF `ratio` + `percentunit`; no multi-query `joinByField` %) from that template (#143 / #158).
+- **Observability**: Grafana Cloud only. Do not add Checkly, Datadog, New Relic, or similar unless Frank explicitly asks to replace Grafana. Shared Infinity DS + GitHub plugin + CloudWatch DS `cloudwatch-platform`: [`7oas7er/platform`](https://github.com/7oas7er/platform) `shared-obs`. New apps get **two** env dashboards (Production + Staging) per [`docs/grafana-dashboard-template.md`](docs/grafana-dashboard-template.md) — copy/adapt `infra/terraform/grafana/scripts/generate-env-dashboards.py`, do not invent a one-off layout. Inherit locked Traffic (req/s; prior-period timeshift parked) and Errors (CF `ratio` + `percentunit`; no multi-query `joinByField` %) from that template (#143 / #158). CloudWatch year traffic/errors panels use live DS (ADR 0008); latency is Infinity-only Adaptive (no OriginLatency); pause per-app scrape in gitignored tfvars after apply.
 - **Cloudflare** app root is DNS only; zone rulesets live in platform `shared-edge`. Do not turn Cloudflare into a second monitoring product or default Workers platform for this app.
 - Public apps must **only accept Cloudflare-fronted traffic**; reject direct origin access.
 
@@ -34,6 +34,13 @@ Instructions for Cursor (and similar) agents working in this repo. Platform rule
 - Grafana: `GRAFANA_*` or gitignored `infra/terraform/grafana/terraform.tfvars`.
 - GitHub deploy/plan: Environment secrets and vars; OIDC for AWS — no long-lived access keys in GitHub.
 
+## Cost guardrail
+
+Keep AWS spend inside the shared free-tier guardrail. Source of truth: [`7oas7er/platform` `docs/cost-guardrail.md`](https://github.com/7oas7er/platform/blob/main/docs/cost-guardrail.md) (do not copy the EUR target here — link to it). Typical overruns: polling/scrape jobs, per-env CloudWatch alarms (account free-alarm cap), and always-on resources added without a cost estimate.
+
+- Any infra or monitoring change (alarms, CloudWatch/Grafana scrapes or polling, Lambda, Bedrock, always-on resources) must state **estimated monthly cost**, **free-tier impact**, and a **cheaper alternative considered** in the PR description.
+- If a request could push cost past the platform target, **raise the concern and propose a cheaper option before implementing**, even when the request asks for the expensive path.
+
 ## Definition of done (checklist)
 
 Before considering a task finished:
@@ -47,6 +54,7 @@ Before considering a task finished:
 7. [ ] If `block-drop/` or `infra/lambda/` JS changed: expect CodeQL on the PR (`docs/codeql.md`); fix real findings, don’t blanket-suppress.
 8. [ ] If asked for a PR: target **`staging`** unless Frank asked for a promote-to-`main` PR.
 9. [ ] Docs updated when behavior or operator steps change (README, runbooks under `infra/terraform/docs/`, or this file). Optional: `pre-commit install` locally (`.pre-commit-config.yaml`).
+10. [ ] Infra/monitoring changes: PR states estimated monthly cost + free-tier impact + cheaper alternative considered ([platform cost guardrail](https://github.com/7oas7er/platform/blob/main/docs/cost-guardrail.md)); if the request could breach the target, raise concern and propose cheaper option **before** implementing.
 
 ## Explicit non-goals (unless Frank overrides in writing)
 

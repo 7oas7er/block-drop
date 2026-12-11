@@ -9,7 +9,8 @@ Platform pattern: `app-observability`. Dashboard layout: [`docs/grafana-dashboar
 
 - Project label: `project=block-drop`.
 - Critical API synthetic: `/api/scores` (stg + prod).
-- Scrape: `AWS/Lambda`, `AWS/CloudFront` (incl. OriginLatency).
+- CloudWatch panels: shared DS `cloudwatch-platform` (CloudFront traffic/errors year windows; DistributionId via `${cf_distribution_id}`). Latency: Infinity-only CF Adaptive edge TTFB + origin duration (avg + P50/P95).
+- Optional scrape-job toggle: `enable_cloudwatch_scrape` (pause jobs in gitignored tfvars after apply; account link stays managed).
 - Dashboards: `Block Drop — Production` / `Block Drop — Staging` — JSON at `infra/terraform/grafana/dashboards/block-drop-prod.json` and `block-drop-stg.json` (regenerate with `python3 infra/terraform/grafana/scripts/generate-env-dashboards.py`).
 - Stack service account name used for publish: `block-drop-terraform`.
 - Probe script: `infra/terraform/grafana/scripts/probe-cloudflare-graphql.sh`.

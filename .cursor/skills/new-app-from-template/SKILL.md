@@ -14,6 +14,8 @@ Source pattern: this repo (`block-drop` + `app-*` Cursor rules) **plus** [`7oas7
 
 **Fundamental:** the new app is its **own repository**. It must depend on platform for zone rulesets and shared Infinity/GitHub plugin — **not** on Block Drop or any sibling app.
 
+**Cost guardrail (inherited):** keep AWS inside the shared free-tier target in [`platform/docs/cost-guardrail.md`](https://github.com/7oas7er/platform/blob/main/docs/cost-guardrail.md). Carry over the Cost guardrail section + DoD item from this template’s `AGENTS.md` and the `app-core` bullet; do not copy the EUR number into the new app.
+
 For an **existing** app that was not cloned from this template, use **`gap-against-app-template`** instead (gap table + migration plan).
 
 ## Preconditions
@@ -85,9 +87,9 @@ Follow [`docs/grafana-dashboard-template.md`](../../../docs/grafana-dashboard-te
 - New folder; **two** dashboards — `<Product> — Production` and `<Product> — Staging` (not one mixed overview).
 - Copy/adapt `infra/terraform/grafana/scripts/generate-env-dashboards.py` → emit `<slug>-prod.json` / `<slug>-stg.json`; wire `for_each` in `dashboard.tf`. Parameterize hosts, probe jobs, CloudFront `Name` tags, GitHub DS uid, workflow file names, `project=<slug>` PromQL labels.
 - Synthetics for site + critical API paths (labels `project`, `environment`, `kind`).
-- CloudWatch scrape includes CloudFront **OriginLatency**; regions `eu-north-1` + `us-east-1` when CloudFront is used.
+- CloudWatch panels use shared live DS `cloudwatch-platform` (CloudFront traffic/errors year windows; `us-east-1` + `Region=Global`). Inject `${cf_distribution_id}`. Latency panels are Infinity-only CF Adaptive (edge TTFB + origin duration). Pause per-app scrape jobs via `enable_cloudwatch_scrape = false` in gitignored tfvars after apply (keep Cloud Provider AWS account link managed).
 - New stack service account name if publishing via Terraform.
-- Set `cloudflare_zone_tag`; use shared Infinity uid from platform — **do not** create Infinity or install the GitHub plugin.
+- Set `cloudflare_zone_tag`; use shared Infinity / CloudWatch uids from platform — **do not** create Infinity, `cloudwatch-platform`, or install the GitHub plugin.
 - Create per-app GitHub DS only (plugin already installed by `shared-obs`); CI panels use `options.workflow` = workflow file name.
 
 ### 7. GitHub Environments
