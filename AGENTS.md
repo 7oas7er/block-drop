@@ -34,6 +34,13 @@ Instructions for Cursor (and similar) agents working in this repo. Platform rule
 - Grafana: `GRAFANA_*` or gitignored `infra/terraform/grafana/terraform.tfvars`.
 - GitHub deploy/plan: Environment secrets and vars; OIDC for AWS — no long-lived access keys in GitHub.
 
+## Cost guardrail
+
+Keep AWS spend inside the shared free-tier guardrail. Source of truth: [`7oas7er/platform` `docs/cost-guardrail.md`](https://github.com/7oas7er/platform/blob/main/docs/cost-guardrail.md) (do not copy the EUR target here — link to it). Typical overruns: polling/scrape jobs, per-env CloudWatch alarms (account free-alarm cap), and always-on resources added without a cost estimate.
+
+- Any infra or monitoring change (alarms, CloudWatch/Grafana scrapes or polling, Lambda, Bedrock, always-on resources) must state **estimated monthly cost**, **free-tier impact**, and a **cheaper alternative considered** in the PR description.
+- If a request could push cost past the platform target, **raise the concern and propose a cheaper option before implementing**, even when the request asks for the expensive path.
+
 ## Definition of done (checklist)
 
 Before considering a task finished:
@@ -47,6 +54,7 @@ Before considering a task finished:
 7. [ ] If `block-drop/` or `infra/lambda/` JS changed: expect CodeQL on the PR (`docs/codeql.md`); fix real findings, don’t blanket-suppress.
 8. [ ] If asked for a PR: target **`staging`** unless Frank asked for a promote-to-`main` PR.
 9. [ ] Docs updated when behavior or operator steps change (README, runbooks under `infra/terraform/docs/`, or this file). Optional: `pre-commit install` locally (`.pre-commit-config.yaml`).
+10. [ ] Infra/monitoring changes: PR states estimated monthly cost + free-tier impact + cheaper alternative considered ([platform cost guardrail](https://github.com/7oas7er/platform/blob/main/docs/cost-guardrail.md)); if the request could breach the target, raise concern and propose cheaper option **before** implementing.
 
 ## Explicit non-goals (unless Frank overrides in writing)
 
