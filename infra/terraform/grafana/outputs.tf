@@ -27,8 +27,13 @@ output "cloudwatch_scrape_job_name" {
 }
 
 output "enable_cloudwatch_scrape" {
-  description = "Whether Cloud Provider AWS account + scrape job resources are managed."
+  description = "Whether per-app CloudWatch scrape jobs are managed (account link is always managed)."
   value       = var.enable_cloudwatch_scrape
+}
+
+output "cloudwatch_aws_account_resource_id" {
+  description = "Grafana Cloud Provider AWS account resource id (reused by platform-aws-billing)."
+  value       = grafana_cloud_provider_aws_account.block_drop.resource_id
 }
 
 output "synthetic_check_jobs" {

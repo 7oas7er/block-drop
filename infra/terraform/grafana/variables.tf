@@ -43,13 +43,29 @@ variable "grafana_aws_external_id" {
 
 variable "enable_cloudwatch_scrape" {
   description = <<-EOT
-    Create Grafana Cloud Provider AWS account + CloudWatch scrape job.
+    Create per-app CloudWatch scrape jobs only. The Cloud Provider AWS
+    account link (grafana_cloud_provider_aws_account.block_drop) is always
+    managed — platform shared-obs reuses it for platform-aws-billing.
     Defaults to true once org RCP allows Grafana account 008923505280
-    to sts:AssumeRole (see README). Set false to tear down the scrape
-    job without removing the IAM role.
+    to sts:AssumeRole (see README). Set false to tear down scrape jobs
+    without removing the account link or IAM role.
+    After dashboards query shared live CloudWatch DS cloudwatch-platform,
+    set false in gitignored terraform.tfvars and apply to pause idle
+    GetMetricData cost (platform ADR 0004).
   EOT
   type        = bool
   default     = true
+}
+
+variable "cloudfront_distribution_ids" {
+  description = <<-EOT
+    Optional per-env CloudFront DistributionId overrides for live CloudWatch
+    dashboard panels (keys: prod, stg). When unset, grafana Terraform reads
+    distribution_id from AWS env remote state. Used as dashboard textbox
+    cf_distribution_id.
+  EOT
+  type        = map(string)
+  default     = {}
 }
 
 variable "sm_url" {

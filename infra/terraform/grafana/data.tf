@@ -3,6 +3,22 @@ data "grafana_cloud_stack" "block_drop" {
   slug     = var.stack_slug
 }
 
+# CloudFront DistributionId for live CloudWatch panels (uid cloudwatch-platform).
+# Same state bucket as this root; keys match aws/envs/{stg,prod}.
+data "terraform_remote_state" "aws_env" {
+  for_each = {
+    stg  = "envs/stg/terraform.tfstate"
+    prod = "envs/prod/terraform.tfstate"
+  }
+
+  backend = "s3"
+  config = {
+    bucket = "shared-block-drop-terraform-state-bucket"
+    key    = each.value
+    region = "eu-north-1"
+  }
+}
+
 data "aws_iam_policy_document" "grafana_cloudwatch_assume_role" {
   statement {
     sid     = "AllowGrafanaCloudAssumeRole"
